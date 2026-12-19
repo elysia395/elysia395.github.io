@@ -1,0 +1,79 @@
+name: Deploy WE 10K Cinema to GitHub Pages
+
+# Ready-to-copy workflow template for the `source` branch of `elysia395/elysia395.github.io`.
+# Expects this workspace (build.mjs, src/, assets-inline/, assets-extra/, public/) at repo root.
+on:
+  push:
+    branches: [source]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntax-check and build split-asset web bundle
+        run: |
+          node build.mjs --check
+          node build.mjs --web
+
+      - name: Assemble GitHub Pages directory
+        run: |
+          rm -rf _site
+          mkdir -p _site/we-10k
+          cp -r dist-web/. _site/we-10k/
+          touch _site/.nojekyll
+          cat <<'EOF' > _site/index.html
+          <!DOCTYPE html>
+          <html lang="zh-CN">
+          <head>
+            <meta charset="UTF-8" />
+            <meta http-equiv="refresh" content="0; url=./we-10k/" />
+            <link rel="canonical" href="https://elysia395.github.io/we-10k/" />
+            <title>万星之路 · DSH Wallpaper Engine 10,000 ★</title>
+            <meta property="og:type" content="website" />
+            <meta property="og:url" content="https://elysia395.github.io/we-10k/" />
+            <meta property="og:title" content="万星之路 · DSH Wallpaper Engine 10,000 ★" />
+            <meta property="og:description" content="四个月 · 124 天 · 从 13 个文件到 10,000 颗星的 3D 公路电影 · DSH Wallpaper Engine" />
+            <meta property="og:image" content="https://elysia395.github.io/we-10k/og-cover.jpg" />
+            <meta property="og:image:width" content="1200" />
+            <meta property="og:image:height" content="630" />
+            <meta name="twitter:card" content="summary_large_image" />
+            <meta name="twitter:image" content="https://elysia395.github.io/we-10k/og-cover.jpg" />
+          </head>
+          <body style="margin:0;background:#050812;color:#f6f8fc;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;">
+            <p>正在前往 <a href="./we-10k/" style="color:#ffd859;">万星之路 · 10,000 ★ 公路电影</a> …</p>
+          </body>
+          </html>
+          EOF
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

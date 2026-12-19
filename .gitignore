@@ -1,0 +1,6 @@
+dist/
+dist-web/
+verify/
+*.log
+.DS_Store
+
