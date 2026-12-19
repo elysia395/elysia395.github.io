@@ -68,9 +68,14 @@ function frame() {
   runPass(compMat, null);
   if (!openingStarted) {
     openingStarted = true;
+    const loader = $('bootLoader');
+    if (loader) {
+      loader.classList.add('done');
+      setTimeout(() => loader.remove(), 550);
+    }
     el.openCurtain.classList.add('go');
-    if(!audioOn) $('startCue').textContent='点击启程 · 静音播放';
-    openingTimer = setTimeout(() => leaveOpening(false), 5400);
+    if(!audioOn) $('startCue').textContent='点击屏幕任意处或选择模式启程 · 静音播放';
+    // 不再倒计时自动发车，等待用户观看完手写片头后点击交互再启程（同步解锁音频）
   }
 }
 
