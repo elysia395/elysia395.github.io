@@ -1045,6 +1045,38 @@
 #cinema.pre #mobileHint,#cinema.zen #mobileHint{display:none!important}
 @media(prefers-reduced-motion:reduce){#btnAudio.waiting{animation:none!important}}
 @media(max-width:720px){.album-star-badge{display:none!important}.photoFooter{flex-wrap:wrap;gap:10px}.footer-actions{width:100%;justify-content:flex-end}#saveWallpaper4k{font-size:11.5px;padding:7px 11px}.photoFooter .credits-note{font-size:9px}#endPlate .gh-star{font-size:10px}}
+/* 首屏 WebGL 初始化加载遮罩（首帧渲染完即淡出移除） */
+#bootLoader{
+  position:fixed;inset:0;z-index:9999;
+  display:grid;place-items:center;
+  background:radial-gradient(ellipse at 50% 58%,#161c33 0%,#070b18 52%,#020308 100%);
+  color:#eef3ff;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  transition:opacity .48s ease,visibility .48s ease;
+}
+#bootLoader.done{opacity:0;visibility:hidden;pointer-events:none}
+.bl-card{display:flex;flex-direction:column;align-items:center;gap:12px;padding:28px 24px;text-align:center}
+.bl-ring{
+  width:46px;height:46px;border-radius:50%;
+  border:2px solid rgba(255,216,89,.16);
+  border-top-color:#ffd859;border-right-color:rgba(255,82,99,.78);
+  animation:blSpin .95s linear infinite;
+  box-shadow:0 0 24px rgba(255,216,89,.16);
+}
+.bl-eyebrow{font-size:11px;letter-spacing:.22em;color:#ffd859;opacity:.92}
+.bl-title{font-size:clamp(18px,3.6vw,22px);font-weight:600;letter-spacing:.08em;color:#f4f7ff}
+.bl-bar{width:min(240px,62vw);height:2px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden;position:relative;margin-top:4px}
+.bl-bar i{
+  position:absolute;inset:0 auto 0 0;width:44%;border-radius:999px;
+  background:linear-gradient(90deg,transparent,#ff5263,#ffd859,transparent);
+  animation:blSweep 1.35s ease-in-out infinite;
+}
+.bl-hint{font-size:12px;color:rgba(214,226,250,.62);letter-spacing:.06em;margin-top:2px}
+#openCurtain.go #startCue{animation:blCuePulse 2.1s ease-in-out 3.1s infinite}
+@keyframes blSpin{to{transform:rotate(360deg)}}
+@keyframes blSweep{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@keyframes blCuePulse{0%,100%{opacity:.78}50%{opacity:1;color:#ffe6a2}}
+@media(prefers-reduced-motion:reduce){.bl-ring,.bl-bar i,#openCurtain.go #startCue{animation:none!important}}
 </style>
 <!--
 The MIT License
@@ -1166,6 +1198,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 -->
 </head>
 <body>
+<div id="bootLoader" role="status" aria-live="polite" aria-label="正在加载万星公路">
+  <div class="bl-card">
+    <div class="bl-ring" aria-hidden="true"></div>
+    <div class="bl-eyebrow">DSH WALLPAPER ENGINE · 10,000 ★</div>
+    <div class="bl-title">正在点亮万星公路…</div>
+    <div class="bl-bar" aria-hidden="true"><i></i></div>
+    <div class="bl-hint">首次加载 3D 引擎、光影与音轨</div>
+  </div>
+</div>
 
 <div id="cinema" class="veil pre">
   <canvas id="stage"></canvas>
@@ -1327,7 +1368,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <div id="startChoices">
           <button class="oc-skip" id="startPrompt"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4v16l14-8Z"/></svg>自动巡航</button>
           <button class="oc-skip" id="manualStart"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9.25"/><path d="M3 11h18M12 12v9m-4-9 4 4 4-4"/></svg>亲自驾驶</button>
-          <small id="startCue">点击启程 · 开启音乐和音效</small>
+          <small id="startCue">点击屏幕任意处或选择模式启程 · 开启音乐和音效</small>
         </div>
 </div>
 
@@ -13758,9 +13799,14 @@ function frame() {
   runPass(compMat, null);
   if (!openingStarted) {
     openingStarted = true;
+    const loader = $('bootLoader');
+    if (loader) {
+      loader.classList.add('done');
+      setTimeout(() => loader.remove(), 550);
+    }
     el.openCurtain.classList.add('go');
-    if(!audioOn) $('startCue').textContent='点击启程 · 静音播放';
-    openingTimer = setTimeout(() => leaveOpening(false), 5400);
+    if(!audioOn) $('startCue').textContent='点击屏幕任意处或选择模式启程 · 静音播放';
+    // 不再倒计时自动发车，等待用户观看完手写片头后点击交互再启程（同步解锁音频）
   }
 }
 
