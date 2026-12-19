@@ -12256,12 +12256,14 @@ $('closeAlbum').addEventListener('click',()=>album.close());
 album.addEventListener('click',e=>{if(e.target===album)album.close()});
 album.addEventListener('close',()=>{wakeUI(); if(mf.on)mfScrollTo(mf.credits?el.mfCredits:mf.sign?el.mfSign:el.mfLines.children[mf.shown]||el.manifesto.querySelector('.mf-title'));});
 /* ── 全息闪卡：点击合影头像，浮层加载参考站对应贡献者的 3D 闪卡 ── */
-const HOLO_BASE='https://y1x1n.github.io/dsh-wallpaper-engine/cards/';
+const HOLO_BASE='https://elysia395.github.io/dsh-wallpaper-engine/cards/';
+const HOLO_MISSING=new Set(['宇','github-actions[bot]','jassdingk','bochen xue']);
 const holoDlg=$('holoDlg'), holoFrame=holoDlg.querySelector('.holo-frame');
 let holoLast=null, holoTimer=0;
 function openHolo(tile,i){
   const c=CONTRIBUTORS[i]; if(!c||holoDlg.open)return;
   const slug=String(c.n||'').toLowerCase();
+  if(HOLO_MISSING.has(slug)){showToast('感谢 '+c.n+' 同行！（专属 3D 闪卡暂未收录）');return;}
   holoLast=tile||document.activeElement;
   clearTimeout(holoTimer);
   holoDlg.classList.remove('closing');
