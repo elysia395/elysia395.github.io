@@ -9,10 +9,12 @@ const ocSub = $('ocSub');
 
 let THREE;
 try {
+  window.__setBootStage && window.__setBootStage('正在加载 Three.js 3D 引擎…');
   THREE = await import('data:text/javascript;base64,' + ASSETS.three);
 } catch (error) {
   ocSub.textContent = '加载内置 3D 引擎失败，请用 Chrome 或 Edge 打开完整的 HTML 文件。';
   $('startChoices').hidden = true; $('openCurtain').classList.add('go', 'failed');
+  window.__failBootLoader && window.__failBootLoader('加载 3D 引擎失败，请刷新重试或使用新版 Chrome / Edge / Safari 打开。');
   throw error;
 }
 
@@ -26,13 +28,16 @@ const canvas = $('stage');
 const cinema = $('cinema');
 let renderer, graphicsPaused = false, rebuildReflections;
 try {
+  window.__setBootStage && window.__setBootStage('正在初始化 WebGL 渲染器…');
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (err) {
   ocSub.textContent = '当前浏览器无法创建 WebGL2 上下文，请换用新版 Chrome / Edge 再试。';
   ocSub.style.color = '#ff9aa5';
   $('startChoices').hidden = true; $('openCurtain').classList.add('go', 'failed');
+  window.__failBootLoader && window.__failBootLoader('当前浏览器无法创建 WebGL 上下文（可能未开启硬件加速或内置浏览器不支持），请换用新版 Chrome / Edge / Safari 打开。');
   throw err;
 }
+window.__setBootStage && window.__setBootStage('正在生成星海公路与光影贴图…');
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;

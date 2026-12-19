@@ -141,13 +141,49 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <body>
 <div id="bootLoader" role="status" aria-live="polite" aria-label="正在加载万星公路">
   <div class="bl-card">
-    <div class="bl-ring" aria-hidden="true"></div>
+    <div class="bl-ring" id="blRing" aria-hidden="true"></div>
     <div class="bl-eyebrow">DSH WALLPAPER ENGINE · 10,000 ★</div>
-    <div class="bl-title">正在点亮万星公路…</div>
-    <div class="bl-bar" aria-hidden="true"><i></i></div>
-    <div class="bl-hint">首次加载 3D 引擎、光影与音轨</div>
+    <div class="bl-title" id="blTitle">正在点亮万星公路…</div>
+    <div class="bl-bar" id="blBar" aria-hidden="true"><i></i></div>
+    <div class="bl-hint" id="blHint">首次加载 3D 引擎、光影与音轨</div>
+    <button id="blRetry" class="bl-retry" type="button" hidden onclick="location.reload()">刷新重试</button>
   </div>
 </div>
+<script>
+(function(){
+  var loader=document.getElementById('bootLoader'), hint=document.getElementById('blHint'),
+      title=document.getElementById('blTitle'), retry=document.getElementById('blRetry'),
+      settled=false, failed=false, t1=0, t2=0;
+  window.__setBootStage=function(msg){if(!settled&&!failed&&hint&&msg)hint.textContent=msg;};
+  window.__dismissBootLoader=function(){
+    if(settled)return; settled=true; clearTimeout(t1); clearTimeout(t2);
+    if(loader){loader.classList.add('done'); setTimeout(function(){if(loader.parentNode)loader.parentNode.removeChild(loader);},550);}
+  };
+  window.__failBootLoader=function(msg){
+    if(settled)return; failed=true; clearTimeout(t1); clearTimeout(t2);
+    if(loader)loader.classList.add('error');
+    if(title)title.textContent='暂时无法启动 3D 场景';
+    if(hint)hint.textContent=msg||'加载或初始化异常，建议使用新版 Chrome / Edge / Safari（微信或 QQ 内置浏览器请点右上角「在浏览器中打开」）。';
+    if(retry)retry.hidden=false;
+  };
+  t1=setTimeout(function(){
+    if(!settled&&!failed&&hint)hint.textContent='正在加载 3D 引擎与编译着色器，弱网首次约需 10–25 秒…';
+  },6000);
+  t2=setTimeout(function(){
+    if(!settled&&!failed&&hint){hint.textContent='加载较慢：若长期停留请点刷新，或改用系统浏览器 / 开启硬件加速';if(retry)retry.hidden=false;}
+  },15000);
+  window.addEventListener('error',function(e){
+    if(settled||window.__cinema)return;
+    var m=(e&&e.message)||'脚本加载失败';
+    window.__failBootLoader(m+' — 请刷新重试，或改用新版 Chrome / Edge / Safari 打开。');
+  });
+  window.addEventListener('unhandledrejection',function(e){
+    if(settled||window.__cinema)return;
+    var r=e&&e.reason, m=(r&&(r.message||String(r)))||'资源或 WebGL 初始化失败';
+    window.__failBootLoader(m+' — 请刷新重试，或改用新版 Chrome / Edge / Safari 打开。');
+  });
+})();
+</script>
 
 <div id="cinema" class="veil pre">
   <canvas id="stage"></canvas>

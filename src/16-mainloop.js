@@ -68,10 +68,13 @@ function frame() {
   runPass(compMat, null);
   if (!openingStarted) {
     openingStarted = true;
-    const loader = $('bootLoader');
-    if (loader) {
-      loader.classList.add('done');
-      setTimeout(() => loader.remove(), 550);
+    if (window.__dismissBootLoader) window.__dismissBootLoader();
+    else {
+      const loader = $('bootLoader');
+      if (loader) {
+        loader.classList.add('done');
+        setTimeout(() => loader.remove(), 550);
+      }
     }
     el.openCurtain.classList.add('go');
     if(!audioOn) $('startCue').textContent='点击屏幕任意处或选择模式启程 · 静音播放';

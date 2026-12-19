@@ -1051,7 +1051,12 @@
   background:linear-gradient(90deg,transparent,#ff5263,#ffd859,transparent);
   animation:blSweep 1.35s ease-in-out infinite;
 }
-.bl-hint{font-size:12px;color:rgba(214,226,250,.62);letter-spacing:.06em;margin-top:2px}
+.bl-hint{font-size:12px;color:rgba(214,226,250,.62);letter-spacing:.06em;margin-top:2px;max-width:min(420px,84vw);line-height:1.55}
+.bl-retry{appearance:none;margin-top:8px;padding:8px 18px;border-radius:999px;border:1px solid rgba(255,216,89,.55);background:rgba(255,216,89,.12);color:#ffe4a6;font-size:12.5px;letter-spacing:.06em;cursor:pointer}
+.bl-retry:hover{background:rgba(255,216,89,.22);border-color:rgba(255,230,158,.9)}
+#bootLoader.error .bl-ring{animation:none;border-color:rgba(255,82,99,.38);border-top-color:#ff7b89;box-shadow:0 0 22px rgba(255,82,99,.2)}
+#bootLoader.error .bl-bar{display:none}
+#bootLoader.error .bl-hint{color:rgba(255,204,210,.88)}
 #openCurtain.go #startCue{animation:blCuePulse 2.1s ease-in-out 3.1s infinite}
 @keyframes blSpin{to{transform:rotate(360deg)}}
 @keyframes blSweep{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
