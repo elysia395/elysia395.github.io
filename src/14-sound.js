@@ -13,7 +13,21 @@ try {
 } catch {}
 const remember=()=>{try{localStorage.setItem(storedMix,JSON.stringify(mix))}catch{}};
 let actx=null, eng=null, bus=null, noiseBuf=null, audioOn=!mix.muted;
-let soundUnlocked=false, fallback=false, musicSource=null, scoreStart=0, scoreBuffer=null, audioError=false;
+let soundUnlocked=false, fallback=false, streamingBgm=false, musicSource=null, scoreStart=0, scoreBuffer=null, audioError=false;
+const isRemoteAudio=src=>typeof src==='string' && !!src && !src.startsWith('data:');
+let preloadedBgmBuf=null, bgmPrefetch=null;
+function fetchAudioBytes(src, priority){
+  if (!src) return Promise.reject(new Error('empty audio src'));
+  if (!isRemoteAudio(src)) return Promise.resolve(Uint8Array.from(atob(src.split(',')[1]), c=>c.charCodeAt(0)).buffer);
+  const opts=priority?{priority}:{};
+  return fetch(src, opts).then(res=>{if(!res.ok)throw new Error('HTTP '+res.status);return res.arrayBuffer()});
+}
+function startBgmPrefetch(){
+  if (bgmPrefetch || !isRemoteAudio(BGM_SRC)) return bgmPrefetch;
+  // 开屏期间静默高优先级预取 BGM，不触发自动播放；首次点击即可秒解或流式衔接。
+  bgmPrefetch=fetchAudioBytes(BGM_SRC,'high').then(buf=>(preloadedBgmBuf=buf)).catch(()=>null);
+  return bgmPrefetch;
+}
 const lightKnob=$('lightGain');
 const musicKnob=$('musicGain'), fxKnob=$('fxGain');
 const liveSounds=new Set();
@@ -46,7 +60,7 @@ function applyMix() {
     listen(bus.music.gain,mix.music,.065);
     listen(bus.fx.gain,mix.fx,.025);
   }
-  if (fallback) {
+  if (fallback || streamingBgm) {
     bgm.volume=mix.music;
     bgm.muted=!audioOn;
     if(!audioOn || document.hidden) bgm.pause();
@@ -96,46 +110,74 @@ function initAudio() {
   bus={master,duck,fx:volumeNode(master,mix.fx),music:volumeNode(duck,mix.music)};
   eng=startEngine();
   actx.onstatechange=()=>{
-    soundUnlocked=actx.state==='running'||(fallback && !bgm.paused);
+    soundUnlocked=actx.state==='running'||((fallback||streamingBgm) && !bgm.paused);
     paintAudio();
   };
-  // 兼容内联 data: URI 与 --web 拆包 ./assets/*.mp3 相对地址
-  const loadAudioBytes = async src => {
-    if (!src) throw new Error('empty audio src');
-    if (src.startsWith('data:')) return Uint8Array.from(atob(src.split(',')[1]), c => c.charCodeAt(0)).buffer;
-    const res = await fetch(src);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return await res.arrayBuffer();
-  };
   // 循环接缝用等功率交叉淡化，首次播放仍从原曲的第一个采样开始。
-  loadAudioBytes(BGM_SRC).then(buf=>actx.decodeAudioData(buf)).then(buffer=>{
-    const n=Math.min(Math.floor(buffer.length/4),Math.round(.78*buffer.sampleRate));
-    for(let ch=0;ch<buffer.numberOfChannels;ch++){
-      const data=buffer.getChannelData(ch);
-      for(let i=0;i<n;i++) {
-        const k=buffer.length-n+i, angle=i/(n-1)*Math.PI*.5;
-        data[k]=data[k]*Math.cos(angle)+data[i]*Math.sin(angle);
+  const buildScore=buf=>{
+    if(!buf) throw new Error('missing bgm buffer');
+    return actx.decodeAudioData(buf.slice(0)).then(buffer=>{
+      const n=Math.min(Math.floor(buffer.length/4),Math.round(.78*buffer.sampleRate));
+      for(let ch=0;ch<buffer.numberOfChannels;ch++){
+        const data=buffer.getChannelData(ch);
+        for(let i=0;i<n;i++) {
+          const k=buffer.length-n+i, angle=i/(n-1)*Math.PI*.5;
+          data[k]=data[k]*Math.cos(angle)+data[i]*Math.sin(angle);
+        }
       }
-    }
-    const src=actx.createBufferSource();
-    src.buffer=scoreBuffer=buffer;src.loop=true;src.loopStart=n/buffer.sampleRate;
-    src.loopEnd=buffer.duration;
-    src.connect(bus.music); musicSource=src;
-    scoreStart=actx.currentTime; src.start(scoreStart);
-  }).catch(()=>{useMedia(); playMedia()});
-  loadAudioBytes(ICON_FX_SRC).then(buf=>actx.decodeAudioData(buf)).then(b=>{iconFxBuf=b}).catch(()=>{});
-  loadAudioBytes(SMALL_FX_SRC).then(buf=>actx.decodeAudioData(buf)).then(b=>{smallFxBuf=b}).catch(()=>{});
+      const src=actx.createBufferSource();
+      src.buffer=scoreBuffer=buffer;src.loop=true;src.loopStart=n/buffer.sampleRate;
+      src.loopEnd=buffer.duration;
+      src.connect(bus.music);
+      const handingOff=streamingBgm && !bgm.paused && Number.isFinite(bgm.currentTime);
+      const offset=handingOff?Math.max(0,Math.min(buffer.duration-.12,bgm.currentTime%buffer.duration)):0;
+      const now=actx.currentTime;
+      if(handingOff && audioOn && !document.hidden && actx.state==='running'){
+        bus.music.gain.cancelScheduledValues(now);
+        bus.music.gain.setValueAtTime(0,now);
+        bus.music.gain.linearRampToValueAtTime(mix.music,now+.12);
+        musicSource=src; scoreStart=now-offset; src.start(now,offset);
+        setTimeout(()=>{if(musicSource===src){streamingBgm=false;try{bgm.pause()}catch{}}},140);
+      } else {
+        musicSource=src; scoreStart=now-offset; src.start(now,offset);
+        if(streamingBgm && (!audioOn || document.hidden || actx.state==='running')){streamingBgm=false;try{bgm.pause()}catch{}}
+      }
+    });
+  };
+  const bgmJob=preloadedBgmBuf
+    ? buildScore(preloadedBgmBuf)
+    : isRemoteAudio(BGM_SRC)
+      ? (()=>{
+          // 弱网下 BGM 字节尚未拉完：立刻用 <audio> 流式起播（首帧即响），解码完成后平滑切入无缝循环。
+          startBgmStreaming();
+          return (startBgmPrefetch()||fetchAudioBytes(BGM_SRC,'high')).then(buildScore);
+        })()
+      : fetchAudioBytes(BGM_SRC).then(buildScore);
+  const loadFx=()=>{
+    fetchAudioBytes(ICON_FX_SRC).then(buf=>actx.decodeAudioData(buf.slice(0))).then(b=>{iconFxBuf=b}).catch(()=>{});
+    fetchAudioBytes(SMALL_FX_SRC).then(buf=>actx.decodeAudioData(buf.slice(0))).then(b=>{smallFxBuf=b}).catch(()=>{});
+  };
+  bgmJob.then(loadFx).catch(()=>{useMedia(); playMedia(); loadFx()});
   applyMix();
+}
+function startBgmStreaming(){
+  if (fallback || streamingBgm || musicSource || !isRemoteAudio(BGM_SRC)) return;
+  streamingBgm=true;
+  if(!bgm.getAttribute('src')){bgm.src=BGM_SRC; bgm.preload='auto';}
+  bgm.loop=true; bgm.volume=mix.music; bgm.muted=!audioOn;
+  bgm.addEventListener('error',()=>{if(!musicSource){audioError=true;paintAudio()}},{once:true});
 }
 function useMedia(){
   if(fallback)return;
-  fallback=true;
-  bgm.src=BGM_SRC; bgm.loop=true; bgm.volume=mix.music;
+  fallback=true; streamingBgm=false;
+  if(!bgm.getAttribute('src')) bgm.src=BGM_SRC;
+  bgm.loop=true; bgm.volume=mix.music;
   bgm.addEventListener('error',()=>{audioError=true;paintAudio()});
 }
 function playMedia(){
-  if (graphicsPaused || !audioOn || document.hidden || !fallback || !bgm.paused) return;
-  bgm.play().then(()=>{soundUnlocked=true;paintAudio()}).catch(()=>{soundUnlocked=false;paintAudio()});
+  if (graphicsPaused || !audioOn || document.hidden || (!fallback && !streamingBgm) || !bgm.paused) return;
+  bgm.muted=false; bgm.volume=mix.music;
+  bgm.play().then(()=>{soundUnlocked=true;paintAudio()}).catch(()=>{soundUnlocked=!!(actx&&actx.state==='running');paintAudio()});
 }
 function unlockAudio(gesture=false) {
   if(graphicsPaused || !audioOn || document.hidden || (!gesture && !actx && !fallback))return;
@@ -152,7 +194,7 @@ function unlockAudio(gesture=false) {
 }
 function replayScore(){
   previousSpeed=prevGear=0;
-  if(fallback&&bgm.readyState>0){try{bgm.currentTime=0}catch{}}
+  if((fallback||streamingBgm)&&bgm.readyState>0){try{bgm.currentTime=0}catch{}}
   if(!musicSource||!actx||!scoreBuffer)return;
   const old=musicSource, src=actx.createBufferSource(),t=actx.currentTime, p=bus.music.gain;
   src.buffer=scoreBuffer;src.loop=true;src.loopStart=old.loopStart;src.loopEnd=old.loopEnd;
@@ -195,7 +237,7 @@ fxKnob.addEventListener('input',setLevel);
 fxKnob.addEventListener('change',()=>tone(660,.22,'triangle',.064,880));
 function tryGesture(e){
   if(e.code==='KeyM'||e.target.closest?.('#btnAudio') || !audioOn || e.repeat) return;
-  if(!soundUnlocked || (fallback&&bgm.paused)) unlockAudio(true);
+  if(!soundUnlocked || ((fallback||streamingBgm)&&bgm.paused)) unlockAudio(true);
 }
 window.addEventListener('pointerdown',tryGesture,true);
 window.addEventListener('keydown',tryGesture,true);
@@ -204,12 +246,13 @@ function pageActivity() {
     pauseControls();
     bgm.pause();
     if(actx)actx.suspend().catch(()=>{});
-  } else if(audioOn && (actx||fallback)) unlockAudio();
+  } else if(audioOn && (actx||fallback||streamingBgm)) unlockAudio();
 }
 document.addEventListener('visibilitychange',pageActivity);
 window.addEventListener('pagehide',()=>{bgm.pause(); if(actx)actx.suspend().catch(()=>{});});
 window.addEventListener('pageshow',pageActivity);
 window.addEventListener('blur',pauseControls);
+if(audioOn) startBgmPrefetch();
 paintAudio();
 
 function movieAudioState(){
